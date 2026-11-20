@@ -1,4 +1,4 @@
-.PHONY: help build up down clean logs ps smoke dlq
+.PHONY: help build up down clean logs ps smoke dlq load-test
 
 help:            ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-12s %s\n", $$1, $$2}'
@@ -28,3 +28,6 @@ smoke:           ## Run the end-to-end saga smoke test against the running stack
 
 dlq:             ## List every service's dead-letter topics with message counts
 	@for port in 8081 8082 8083 8084; do echo "--- localhost:$$port/admin/dlq"; curl -s localhost:$$port/admin/dlq; echo; done
+
+load-test:       ## Generate order traffic (RATE=40 DURATION=3m by default) and print P95/P99
+	bash scripts/load-test.sh

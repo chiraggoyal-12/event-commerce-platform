@@ -12,6 +12,7 @@ import dev.commerce.events.StockReserved;
 import dev.commerce.events.Topics;
 import dev.commerce.order.domain.Order;
 import dev.commerce.order.domain.OrderRepository;
+import dev.commerce.order.metrics.OrderMetrics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -34,10 +35,12 @@ public class OrderSagaService {
 
     private final OrderRepository orders;
     private final EventPublisher events;
+    private final OrderMetrics metrics;
 
-    public OrderSagaService(OrderRepository orders, EventPublisher events) {
+    public OrderSagaService(OrderRepository orders, EventPublisher events, OrderMetrics metrics) {
         this.orders = orders;
         this.events = events;
+        this.metrics = metrics;
     }
 
     /** Step 2: stock is held -> ask for payment. */
@@ -59,6 +62,7 @@ public class OrderSagaService {
         order.cancel("Stock reservation failed: " + event.reason());
         events.publish(Topics.ORDER_CANCELLED, OrderCancelled.of(
                 order.getId(), order.getCustomerEmail(), order.getFailureReason(), order.getCreatedAt()));
+        metrics.recordCompletionAfterCommit(order, "cancelled", "out_of_stock");
         log.info("Order {} -> CANCELLED ({})", order.getId(), order.getFailureReason());
     }
 
@@ -69,6 +73,7 @@ public class OrderSagaService {
         order.confirm();
         events.publish(Topics.ORDER_CONFIRMED, OrderConfirmed.of(
                 order.getId(), order.getCustomerEmail(), order.getTotalAmount(), order.getCreatedAt()));
+        metrics.recordCompletionAfterCommit(order, "confirmed", "none");
         log.info("Order {} -> CONFIRMED", order.getId());
     }
 
@@ -84,6 +89,7 @@ public class OrderSagaService {
         events.publish(Topics.STOCK_RELEASE_REQUESTED, StockReleaseRequested.of(order.getId(), order.getFailureReason()));
         events.publish(Topics.ORDER_CANCELLED, OrderCancelled.of(
                 order.getId(), order.getCustomerEmail(), order.getFailureReason(), order.getCreatedAt()));
+        metrics.recordCompletionAfterCommit(order, "cancelled", "payment_failed");
         log.info("Order {} -> CANCELLED, compensating stock release requested", order.getId());
     }
 

@@ -1,0 +1,25 @@
+# Prometheus scrape configuration for the local stack.
+# A short scrape interval keeps the dashboard responsive during a few-minute load test.
+global:
+  scrape_interval: 5s
+  evaluation_interval: 15s
+
+scrape_configs:
+  # The four Spring Boot services (Micrometer). Every series carries an `application` label.
+  - job_name: commerce-services
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets:
+          - order-service:8081
+          - inventory-service:8082
+          - payment-service:8083
+          - notification-service:8084
+
+  # Consumer-group lag and topic offsets, read from the broker (works even if a consumer is down).
+  - job_name: kafka
+    static_configs:
+      - targets: ['kafka-exporter:9308']
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ['localhost:9090']

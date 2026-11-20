@@ -6,6 +6,7 @@ import dev.commerce.common.idempotency.IdempotentConsumer;
 import dev.commerce.common.idempotency.NoOpProcessedEventCache;
 import dev.commerce.common.idempotency.ProcessedEventCache;
 import dev.commerce.common.idempotency.RedisProcessedEventCache;
+import dev.commerce.common.metrics.ListenerTimingInterceptor;
 import dev.commerce.events.Topics;
 import io.lettuce.core.ClientOptions;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -34,6 +35,7 @@ import org.springframework.kafka.config.TopicBuilder;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.listener.RecordInterceptor;
 import org.springframework.kafka.support.serializer.DelegatingByTypeSerializer;
 import org.springframework.kafka.support.serializer.JsonSerializer;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -127,6 +129,16 @@ public class CommerceMessagingAutoConfiguration {
                     .disconnectedBehavior(ClientOptions.DisconnectedBehavior.REJECT_COMMANDS)
                     .build());
         };
+    }
+
+    /**
+     * Per-listener processing-time histogram. Boot applies a single RecordInterceptor bean to the
+     * auto-configured listener container factory, which also builds the retry and DLT containers.
+     */
+    @Bean
+    @ConditionalOnMissingBean(RecordInterceptor.class)
+    public RecordInterceptor<Object, Object> listenerTimingInterceptor(MeterRegistry meterRegistry) {
+        return new ListenerTimingInterceptor(meterRegistry);
     }
 
     @Bean

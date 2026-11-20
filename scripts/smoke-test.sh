@@ -9,6 +9,8 @@
 #   5) DLQ                      -> payment TIMEOUT: retries, lands in the DLT, replay -> CONFIRMED
 #   6) stock-lookup cache       -> re-read is a Redis hit with a TTL; a stock change evicts it
 #   7) Redis outage             -> with Redis stopped, dedup, lookups and new orders still work
+#   8) observability            -> Prometheus scrapes every target, the custom timers exist, Grafana
+#                                  serves the provisioned dashboard and its datasource answers
 # SKIP_DLQ=1 skips step 5 (~20s); SKIP_REDIS_OUTAGE=1 skips step 7. Steps 4, 6 and 7 use
 # `docker compose` (Kafka CLI / redis-cli / stopping Redis).
 set -uo pipefail
@@ -18,6 +20,8 @@ ORDER_URL=${ORDER_URL:-http://localhost:8081}
 INVENTORY_URL=${INVENTORY_URL:-http://localhost:8082}
 PAYMENT_URL=${PAYMENT_URL:-http://localhost:8083}
 NOTIFY_URL=${NOTIFY_URL:-http://localhost:8084}
+PROM_URL=${PROM_URL:-http://localhost:9090}
+GRAFANA_URL=${GRAFANA_URL:-http://localhost:3000}
 PAYMENT_DLT=payment.requested-payment-service-dlt
 CACHE_TTL_MAX=${CACHE_TTL_MAX:-60}
 
@@ -233,6 +237,16 @@ if [ "${SKIP_REDIS_OUTAGE:-0}" != "1" ] && have_compose; then
   docker compose start redis >/dev/null 2>&1 && REDIS_STOPPED=0
   wait_for "Redis back up" PONG 30 redis_cli ping
 fi
+
+# ---------------------------------------------------------------- 8) observability
+echo "8) Observability: Prometheus scrapes everything, Grafana serves the provisioned dashboard"
+down=$(curl -sf "$PROM_URL/api/v1/targets"     | jget "','.join(t['labels']['instance'] for t in d['data']['activeTargets'] if t['health'] != 'up') or 'none'")
+assert_eq "Prometheus targets not up" none "$down"
+timers=$(curl -sf "$PROM_URL/api/v1/query" --data-urlencode     'query=count(count by (__name__) ({__name__=~"commerce_order_creation_seconds_count|commerce_order_e2e_seconds_count|commerce_kafka_consumer_processing_seconds_count"}))'     | jget "d['data']['result'][0]['value'][1]")
+assert_eq "custom timers scraped (creation, e2e, consumer processing)" 3 "$timers"
+assert_eq "Grafana dashboard provisioned" "Commerce Platform"     "$(curl -sf "$GRAFANA_URL/api/dashboards/uid/commerce-platform" | jget "d['dashboard']['title']")"
+targets_up=$(curl -sf -X POST "$GRAFANA_URL/api/ds/query" -H 'Content-Type: application/json'     -d '{"from":"now-5m","to":"now","queries":[{"refId":"A","datasource":{"type":"prometheus","uid":"prometheus"},"expr":"sum(up)","instant":true}]}'     | jget "int(d['results']['A']['frames'][0]['data']['values'][1][0])")
+assert_eq "Prometheus queried through Grafana's datasource (targets up)" 6 "$targets_up"
 
 echo
 if [ "$failures" -eq 0 ]; then

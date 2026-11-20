@@ -56,6 +56,18 @@ management:
   metrics:
     tags:
       application: ${spring.application.name}
+    distribution:
+      # Histogram buckets so Prometheus can compute P95/P99 per service with histogram_quantile().
+      percentiles-histogram:
+        http.server.requests: true
+      minimum-expected-value:
+        http.server.requests: 1ms
+      maximum-expected-value:
+        http.server.requests: 10s
+    enable:
+      # Per-client Kafka metrics are ~90% of all series (4k+ per service once every retry/DLT
+      # consumer reports them). Consumer lag is measured broker-side by kafka-exporter instead.
+      kafka: false
 
 springdoc:
   swagger-ui:

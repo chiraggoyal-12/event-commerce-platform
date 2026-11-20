@@ -22,8 +22,10 @@ x-service-deps: &service-deps
     condition: service_started
     required: false
 
-# Memory budget (hard caps, so the whole stack is bounded at 5 GiB):
-#   4 services x 768 MiB + Kafka 1 GiB + Postgres 768 MiB + Redis 256 MiB = 5120 MiB
+# Memory budget (hard caps, so the whole stack is bounded at ~5.7 GiB):
+#   4 services x 768 MiB + Kafka 1 GiB + Postgres 768 MiB + Redis 256 MiB
+#   + Prometheus 384 MiB + Grafana 256 MiB + kafka-exporter 64 MiB = 5824 MiB
+#   (+ 256 MiB for the k6 load generator while a load test is running)
 # Without limits each JVM sizes its heap from the whole Docker VM, and four of them plus Kafka can
 # push a 16 GB laptop into heavy swapping. 768 MB per service is plenty for the demo and load tests.
 x-service-mem: &service-mem 768m
@@ -145,5 +147,80 @@ services:
     depends_on: *service-deps
     healthcheck: *service-health
 
+  # ---------------------------------------------------------------- observability
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    ports:
+      - "9090:9090"
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      # Bounded local storage: days of demo data, and it can never fill the disk.
+      - --storage.tsdb.retention.time=2d
+      - --storage.tsdb.retention.size=512MB
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    mem_limit: 384m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:9090/-/ready > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  # Broker-side consumer-group lag (kafka_consumergroup_lag) and topic offsets for Prometheus.
+  kafka-exporter:
+    image: danielqsj/kafka-exporter:v1.8.0
+    command: ["--kafka.server=kafka:29092"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 64m
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    ports:
+      - "3000:3000"
+    environment:
+      # http://localhost:3000 opens straight on the dashboard: anonymous read-only access,
+      # admin/admin to edit. Datasource and dashboard are provisioned from infra/grafana.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/commerce-platform.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/etc/grafana/dashboards:ro
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health | grep -q ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  # Load generator, not started by `up`. Run it with scripts/load-test.sh
+  # (or: RATE=40 DURATION=3m docker compose run --rm k6).
+  k6:
+    image: grafana/k6:0.54.0
+    profiles: ["load"]
+    volumes:
+      - ./load-test:/scripts:ro
+    environment:
+      RATE: ${RATE:-40}
+      DURATION: ${DURATION:-3m}
+      PAYMENT_FAILURE_RATE: ${PAYMENT_FAILURE_RATE:-0.05}
+    command: ["run", "--quiet", "/scripts/orders.js"]
+    mem_limit: 256m
+
 volumes:
   postgres-data:
+  prometheus-data:

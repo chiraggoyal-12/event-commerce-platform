@@ -2,10 +2,12 @@ package dev.commerce.order.web;
 
 import dev.commerce.order.domain.Order;
 import dev.commerce.order.domain.OrderStatus;
+import dev.commerce.order.metrics.OrderMetrics;
 import dev.commerce.order.service.OrderService;
 import dev.commerce.order.web.OrderDtos.CreateOrderRequest;
 import dev.commerce.order.web.OrderDtos.ItemRequest;
 import dev.commerce.order.web.OrderDtos.OrderResponse;
+import io.micrometer.core.instrument.Timer;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -30,9 +32,11 @@ import java.util.UUID;
 public class OrderController {
 
     private final OrderService orderService;
+    private final OrderMetrics metrics;
 
-    public OrderController(OrderService orderService) {
+    public OrderController(OrderService orderService, OrderMetrics metrics) {
         this.orderService = orderService;
+        this.metrics = metrics;
     }
 
     @PostMapping
@@ -43,10 +47,19 @@ public class OrderController {
         for (ItemRequest item : request.items()) {
             quantities.merge(item.sku().trim(), item.quantity(), Integer::sum);
         }
-        Order order = orderService.createOrder(request.customerEmail(), quantities);
-        return ResponseEntity.accepted()
-                .location(URI.create("/api/orders/" + order.getId()))
-                .body(OrderResponse.from(order));
+        // Timed around the service call so the measurement includes the commit and the hand-off of
+        // OrderCreated to the producer, which run after the transactional method body returns.
+        Timer.Sample sample = metrics.startCreation();
+        String outcome = "error";
+        try {
+            Order order = orderService.createOrder(request.customerEmail(), quantities);
+            outcome = "success";
+            return ResponseEntity.accepted()
+                    .location(URI.create("/api/orders/" + order.getId()))
+                    .body(OrderResponse.from(order));
+        } finally {
+            metrics.stopCreation(sample, outcome);
+        }
     }
 
     @GetMapping("/{id}")

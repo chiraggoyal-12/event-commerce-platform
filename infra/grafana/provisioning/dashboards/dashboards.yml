@@ -1,0 +1,12 @@
+# Loads every dashboard JSON from /etc/grafana/dashboards (mounted from infra/grafana/dashboards).
+apiVersion: 1
+
+providers:
+  - name: commerce
+    folder: Commerce Platform
+    type: file
+    disableDeletion: true
+    allowUiUpdates: true     # edits work in the UI; export the JSON to keep them
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/grafana/dashboards
