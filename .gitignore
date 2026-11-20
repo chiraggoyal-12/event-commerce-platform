@@ -1,0 +1,34 @@
+# --- Build output (every module: commerce-common, order-, inventory-, payment-, notification-service)
+target/
+*.class
+
+# --- IDEs / editors
+.idea/
+*.iml
+.vscode/
+*.swp
+
+# --- OS clutter
+.DS_Store
+Thumbs.db
+
+# --- Logs
+*.log
+
+# --- Local secrets / environment overrides. Nothing secret is committed: docker-compose.yml only
+#     contains throwaway demo credentials (commerce/commerce, admin/admin).
+.env
+.env.*
+*.env
+secrets/
+
+# --- Docker data. Postgres and Prometheus use *named* volumes, which live inside Docker, not in
+#     this repo. These patterns guard against future bind-mounted data directories.
+/volumes/
+/docker-data/
+
+# --- Load-test output (scripts/load-test.sh saves run summaries here)
+load-test/results/
+
+# Note: the local Maven repository lives at D:\projects\.m2repo, outside this repo, so it needs
+# no entry here.

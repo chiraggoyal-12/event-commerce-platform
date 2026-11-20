@@ -1,0 +1,4 @@
+# Store text with LF in the repository and check it out with LF everywhere, including Windows.
+# Shell scripts, the Dockerfile and config files are used inside Linux containers, where CRLF
+# line endings break them.
+* text=auto eol=lf
