@@ -28,7 +28,11 @@ bash scripts/smoke-test.sh            # or: make smoke — happy path, out of st
                                       #     duplicate delivery, DLQ, stock cache, Redis outage,
                                       #     observability stack
 bash scripts/load-test.sh             # or: make load-test — 40 orders/s for 3 min, prints P95/P99
+bash scripts/seed-data.sh             # or: make seed-data — reset catalog stock between demos
 ```
+
+The demo catalog (ten SKUs with deep stock, plus `SKU-LIMITED` with 2 units for the out-of-stock path)
+is seeded automatically by a Flyway migration on first start; `seed-data` restores those levels.
 
 Then open Grafana at http://localhost:3000: it lands directly on the provisioned dashboard.
 
