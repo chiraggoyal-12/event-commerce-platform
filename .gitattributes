@@ -2,3 +2,6 @@
 # Shell scripts, the Dockerfile and config files are used inside Linux containers, where CRLF
 # line endings break them.
 * text=auto eol=lf
+# Windows batch files (mvnw.cmd) need CRLF: cmd.exe can mis-parse labels in LF-only scripts.
+*.cmd text eol=crlf
+*.bat text eol=crlf

@@ -15,13 +15,14 @@ COPY order-service/pom.xml order-service/
 COPY inventory-service/pom.xml inventory-service/
 COPY payment-service/pom.xml payment-service/
 COPY notification-service/pom.xml notification-service/
+COPY integration-tests/pom.xml integration-tests/
 
 COPY commerce-common/src commerce-common/src
 COPY ${SERVICE}/src ${SERVICE}/src
 
 RUN --mount=type=cache,target=/root/.m2,sharing=locked \
     mvn -B -q -pl ${SERVICE} -am package -DskipTests \
- && cp ${SERVICE}/target/${SERVICE}.jar /app.jar
+ && cp ${SERVICE}/target/${SERVICE}-exec.jar /app.jar
 
 FROM eclipse-temurin:21-jre-alpine
 RUN addgroup -S app && adduser -S app -G app
